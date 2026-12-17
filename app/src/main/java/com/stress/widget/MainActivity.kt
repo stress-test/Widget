@@ -1,310 +1,262 @@
 package com.stress.widget
 
-import android.content.ContentValues
-import android.graphics.Bitmap
 import android.os.Bundle
-import android.provider.MediaStore
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
-import androidx.compose.ui.draw.*
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
-import org.json.JSONArray
-import org.json.JSONObject
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.random.Random
 
-private val Fondo = Color(0xFF090E1D)
-private val Suave = Color(0xFFAAB5CF)
-private val Morado = Color(0xFF9D8CFF)
-private const val PREFS = "luma_datos"
-data class Nota(val id: Long, val titulo: String, val cuerpo: String)
-data class Tarea(val id: Long, val texto: String, val hecha: Boolean)
+private val Bg = Color(0xFF07111F)
+private val Panel = Color(0xCC17263B)
+private val Mint = Color(0xFF65F0B5)
+private val Muted = Color(0xFF9AABC2)
+private val White = Color(0xFFF3F7FF)
+
+private data class Cell(val x: Int, val y: Int)
+private data class GameMode(val id: String, val title: String, val subtitle: String, val icon: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { LumaApp() }
+        window.statusBarColor = android.graphics.Color.rgb(7,17,31)
+        window.navigationBarColor = android.graphics.Color.rgb(7,17,31)
+        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Mint, background = Bg, surface = Panel)) { SnakeRushApp() } }
     }
 }
 
-private fun leerNotas(c: android.content.Context): List<Nota> {
-    val a = JSONArray(c.getSharedPreferences(PREFS, 0).getString("notas", "[]"))
-    return (0 until a.length()).map { a.getJSONObject(it).let { o -> Nota(o.getLong("id"), o.getString("titulo"), o.getString("cuerpo")) } }
-}
-private fun guardarNotas(c: android.content.Context, ns: List<Nota>) {
-    val a = JSONArray()
-    ns.forEach { a.put(JSONObject().put("id", it.id).put("titulo", it.titulo).put("cuerpo", it.cuerpo)) }
-    c.getSharedPreferences(PREFS, 0).edit().putString("notas", a.toString()).apply()
-}
-private fun leerTareas(c: android.content.Context): List<Tarea> {
-    val a = JSONArray(c.getSharedPreferences(PREFS, 0).getString("tareas", "[]"))
-    return (0 until a.length()).map { a.getJSONObject(it).let { o -> Tarea(o.getLong("id"), o.getString("texto"), o.getBoolean("hecha")) } }
-}
-private fun guardarTareas(c: android.content.Context, ts: List<Tarea>) {
-    val a = JSONArray()
-    ts.forEach { a.put(JSONObject().put("id", it.id).put("texto", it.texto).put("hecha", it.hecha)) }
-    c.getSharedPreferences(PREFS, 0).edit().putString("tareas", a.toString()).apply()
-}
-
 @Composable
-private fun LumaApp() {
-    val c = LocalContext.current
-    var pagina by remember { mutableIntStateOf(0) }
-    var notas by remember { mutableStateOf(leerNotas(c)) }
-    var tareas by remember { mutableStateOf(leerTareas(c)) }
-    var colores by remember { mutableStateOf(listOf(0xFF9D8CFF.toInt(), 0xFF73DCE8.toInt(), 0xFFFF91B5.toInt(), 0xFFFFBE79.toInt())) }
-    MaterialTheme(colorScheme = darkColorScheme(primary = Morado, background = Fondo, surface = Color(0xFF182039))) {
-        Scaffold(containerColor = Color.Transparent, bottomBar = {
-            NavigationBar(containerColor = Color(0xF012192D)) {
-                val labels = listOf("Inicio", "Notas", "Tareas", "Colores", "Fondos")
-                val icons = listOf(Icons.Default.Home, Icons.Default.EditNote, Icons.Default.CheckCircle, Icons.Default.Palette, Icons.Default.Wallpaper)
-                labels.forEachIndexed { i, s -> NavigationBarItem(selected = pagina == i, onClick = { pagina = i }, icon = { Icon(icons[i], null) }, label = { Text(s, fontSize = 10.sp) }) }
-            }
-        }) { pad ->
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1A2141), Fondo, Color(0xFF21172F))))) {
-                when (pagina) {
-                    0 -> Inicio(pad, notas.size, tareas.count { !it.hecha }) { pagina = it }
-                    1 -> NotasUI(pad, notas) { notas = it; guardarNotas(c, it) }
-                    2 -> TareasUI(pad, tareas) { tareas = it; guardarTareas(c, it) }
-                    3 -> ColoresUI(pad, colores) { colores = it }
-                    else -> FondosUI(pad, colores) { colores = it }
-                }
+private fun SnakeRushApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("snake_rush", Context.MODE_PRIVATE) }
+    val modes = remember { listOf(
+        GameMode("classic","Cổ điển","Đụng tường là thua","🐍"),
+        GameMode("zen","Thư giãn","Không áp lực va chạm tường","🌿"),
+        GameMode("time","Chạy đua","Ghi điểm trong 60 giây","⏱"),
+        GameMode("maze","Mê cung","Né các chướng ngại vật","🧱"),
+        GameMode("portal","Xuyên tường","Đi xuyên qua mép bản đồ","🌀"),
+        GameMode("survival","Sinh tồn","Tốc độ tăng theo điểm","🔥")
+    ) }
+    var page by remember { mutableStateOf("home") }
+    var mode by remember { mutableStateOf(modes[0]) }
+    var difficulty by remember { mutableStateOf(prefs.getString("difficulty","Bình thường") ?: "Bình thường") }
+    var graphics by remember { mutableStateOf(prefs.getString("graphics","Cao") ?: "Cao") }
+    var theme by remember { mutableStateOf(prefs.getString("theme","Neon xanh") ?: "Neon xanh") }
+    var boardSize by remember { mutableIntStateOf(prefs.getInt("size",20)) }
+    var swipeControl by remember { mutableStateOf(prefs.getBoolean("swipe",true)) }
+    var sound by remember { mutableStateOf(prefs.getBoolean("sound",true)) }
+    var vibration by remember { mutableStateOf(prefs.getBoolean("vibration",false)) }
+    var showGrid by remember { mutableStateOf(prefs.getBoolean("grid",true)) }
+    var particles by remember { mutableStateOf(prefs.getBoolean("particles",true)) }
+    var score by remember { mutableIntStateOf(0) }
+    var best by remember { mutableIntStateOf(prefs.getInt("best_"+mode.id,0)) }
+    var totalFood by remember { mutableIntStateOf(prefs.getInt("food",0)) }
+    var games by remember { mutableIntStateOf(prefs.getInt("games",0)) }
+    var running by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    var gameOver by remember { mutableStateOf(false) }
+    var direction by remember { mutableStateOf(Cell(1,0)) }
+    var nextDirection by remember { mutableStateOf(Cell(1,0)) }
+    var snake by remember { mutableStateOf(listOf(Cell(boardSize/2,boardSize/2),Cell(boardSize/2-1,boardSize/2),Cell(boardSize/2-2,boardSize/2))) }
+    var food by remember { mutableStateOf(Cell(boardSize/2+3,boardSize/2)) }
+    var obstacles by remember { mutableStateOf(emptyList<Cell>()) }
+    var seconds by remember { mutableIntStateOf(0) }
+
+    fun saveSettings() {
+        prefs.edit().putString("difficulty",difficulty).putString("graphics",graphics).putString("theme",theme)
+            .putInt("size",boardSize).putBoolean("swipe",swipeControl).putBoolean("sound",sound)
+            .putBoolean("vibration",vibration).putBoolean("grid",showGrid).putBoolean("particles",particles).apply()
+    }
+    fun startGame() {
+        score=0; seconds=0; direction=Cell(1,0); nextDirection=Cell(1,0)
+        snake=listOf(Cell(boardSize/2,boardSize/2),Cell(boardSize/2-1,boardSize/2),Cell(boardSize/2-2,boardSize/2))
+        obstacles=if(mode.id=="maze") (0 until boardSize).map { Cell(Random.nextInt(boardSize),Random.nextInt(boardSize)) }
+            .filter { it.x !in (boardSize/2-3)..(boardSize/2+3) && it.y !in (boardSize/2-3)..(boardSize/2+3) }.distinct() else emptyList()
+        fun newFood(): Cell { var p:Cell; do { p=Cell(Random.nextInt(boardSize),Random.nextInt(boardSize)) } while(p in snake || p in obstacles); return p }
+        food=newFood(); running=true; paused=false; gameOver=false
+        games++; prefs.edit().putInt("games",games).apply()
+    }
+    fun turn(d: Cell) { if (d.x != -direction.x || d.y != -direction.y) nextDirection=d }
+    fun moveTick() {
+        direction=nextDirection
+        var head=Cell(snake.first().x+direction.x,snake.first().y+direction.y)
+        if(mode.id=="portal" || mode.id=="zen") head=Cell((head.x+boardSize)%boardSize,(head.y+boardSize)%boardSize)
+        else if(head.x !in 0 until boardSize || head.y !in 0 until boardSize) { running=false; gameOver=true; return }
+        val ate=head==food
+        if(head in obstacles || snake.dropLast(if(ate) 0 else 1).contains(head)) { running=false; gameOver=true; return }
+        snake=listOf(head)+if(ate) snake else snake.dropLast(1)
+        if(ate) {
+            score++; totalFood++
+            if(score>best) { best=score; prefs.edit().putInt("best_"+mode.id,best).apply() }
+            prefs.edit().putInt("food",totalFood).apply()
+            var p:Cell; do { p=Cell(Random.nextInt(boardSize),Random.nextInt(boardSize)) } while(p in snake || p in obstacles)
+            food=p
+            if(vibration) { @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)?.vibrate(25) }
+        }
+        if(score>=boardSize*boardSize/2) { running=false; gameOver=true }
+    }
+
+    LaunchedEffect(running,paused,mode.id,difficulty,boardSize) {
+        while(running && !paused) {
+            val base=when(difficulty) { "Chậm"->190L; "Nhanh"->95L; "Rất nhanh"->62L; else->135L }
+            val wait=if(mode.id=="survival") (base-score*3L).coerceAtLeast(42L) else base
+            delay(wait); seconds++
+            if(mode.id=="time" && seconds>=60) { running=false; gameOver=true } else moveTick()
+        }
+    }
+
+    @Composable fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xDD1B3048),Color(0xCC101C2E)))).border(1.dp,Color(0x553C5976),RoundedCornerShape(24.dp)).padding(16.dp),content=content)
+    }
+    @Composable fun ActionButton(text:String,onClick:()->Unit,primary:Boolean=true,modifier:Modifier=Modifier) {
+        androidx.compose.material3.Button(onClick=onClick,modifier=modifier,heightHack(),colors=ButtonDefaults.buttonColors(containerColor=if(primary) Mint else Color(0xFF25384F),contentColor=if(primary) Color(0xFF06251A) else White),shape=RoundedCornerShape(15.dp)) { Text(text,fontWeight=FontWeight.Bold) }
+    }
+    @Composable fun SettingChoice(label:String, value:String, options:List<String>, onChange:(String)->Unit) {
+        var expanded by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Text(label,color=White,fontSize=14.sp)
+            Box {
+                TextButton(onClick={expanded=true}) { Text(value,color=Mint) }
+                DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { options.forEach { option -> DropdownMenuItem(text={Text(option)},onClick={onChange(option);expanded=false}) } }
             }
         }
     }
-}
-
-@Composable
-private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color.White.copy(.12f), Color.White.copy(.045f))))
-        .border(1.dp, Color.White.copy(.15f), RoundedCornerShape(22.dp)), content = contenido)
-}
-@Composable
-private fun Cabecera(titulo: String, detalle: String, pad: PaddingValues) {
-    Column(Modifier.fillMaxWidth().padding(pad).padding(horizontal = 20.dp, vertical = 18.dp)) {
-        Text(detalle.uppercase(), color = Suave, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-        Text(titulo, color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+    @Composable fun ToggleSetting(label:String, checked:Boolean, onChange:(Boolean)->Unit) {
+        Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Text(label,color=White,fontSize=14.sp); Switch(checked=checked,onCheckedChange=onChange)
+        }
     }
-}
-@Composable
-private fun Inicio(pad: PaddingValues, n: Int, pendientes: Int, ir: (Int) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("TU ESPACIO CREATIVO", color = Suave, fontSize = 10.sp, letterSpacing = 1.6.sp)
-        Text("¿Qué creamos hoy?", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
-        Tarjeta(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp)) {
-                Text("✦ LUMA STUDIO", color = Color(0xFF73DCE8), fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("Tus ideas, organizadas y con estilo.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Herramientas sencillas que funcionan sin conexión.", color = Suave, fontSize = 13.sp)
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Dato("Notas", n.toString(), Modifier.weight(1f))
-                    Dato("Pendientes", pendientes.toString(), Modifier.weight(1f))
-                }
+
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10243A),Bg))).verticalScroll(rememberScrollState()).padding(18.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Mint,Color(0xFF19A98B)))),contentAlignment=Alignment.Center) { Text("🐍",fontSize=27.sp) }
+                Spacer(Modifier.width(12.dp)); Column { Text("SNAKE RUSH",fontWeight=FontWeight.Black,fontSize=21.sp,color=White); Text("RẮN SĂN MỒI · ARCADE",fontSize=10.sp,color=Muted,letterSpacing=1.5.sp) }
             }
+            TextButton(onClick={page=if(page=="settings") "home" else "settings"}) { Text(if(page=="settings") "Đóng" else "⚙ Cài đặt",color=Mint) }
         }
         Spacer(Modifier.height(20.dp))
-        Text("HERRAMIENTAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        listOf("Notas" to "Escribe, edita y guarda ideas", "Tareas" to "Marca y organiza pendientes", "Colores" to "Genera paletas y copia códigos HEX", "Fondos" to "Crea y guarda fondos en Galería").forEachIndexed { i, item ->
-            Tarjeta(Modifier.fillMaxWidth().clickable { ir(i + 1) }) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(listOf(Icons.Default.EditNote, Icons.Default.CheckCircle, Icons.Default.Palette, Icons.Default.Wallpaper)[i], null, tint = Morado)
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) { Text(item.first, color = Color.White, fontWeight = FontWeight.SemiBold); Text(item.second, color = Suave, fontSize = 12.sp) }
-                    Icon(Icons.Default.ChevronRight, null, tint = Suave)
+        when(page) {
+            "settings" -> {
+                GlassCard {
+                    Text("⚙ CÀI ĐẶT TRÒ CHƠI",fontWeight=FontWeight.Bold,color=White,fontSize=18.sp)
+                    Spacer(Modifier.height(10.dp))
+                    SettingChoice("Độ khó",difficulty,listOf("Chậm","Bình thường","Nhanh","Rất nhanh")){difficulty=it;saveSettings()}
+                    SettingChoice("Đồ họa",graphics,listOf("Cao","Vừa","Tiết kiệm")){graphics=it;saveSettings()}
+                    SettingChoice("Giao diện",theme,listOf("Neon xanh","Rừng xanh","Hoàng hôn","Đơn sắc")){theme=it;saveSettings()}
+                    SettingChoice("Kích thước bàn", "${boardSize} × ${boardSize}",listOf("16 × 16","20 × 20","24 × 24","28 × 28")){boardSize=it.substringBefore(" ").toInt();saveSettings()}
+                    Divider(color=Color(0x334B6078),modifier=Modifier.padding(vertical=8.dp))
+                    ToggleSetting("Điều khiển bằng vuốt",swipeControl){swipeControl=it;saveSettings()}
+                    ToggleSetting("Hiển thị lưới",showGrid){showGrid=it;saveSettings()}
+                    ToggleSetting("Hiệu ứng đồ họa",particles){particles=it;saveSettings()}
+                    ToggleSetting("Âm thanh",sound){sound=it;saveSettings()}
+                    ToggleSetting("Rung khi ăn mồi",vibration){vibration=it;saveSettings()}
+                    ActionButton("Khôi phục mặc định",{difficulty="Bình thường";graphics="Cao";theme="Neon xanh";boardSize=20;swipeControl=true;showGrid=true;particles=true;sound=true;vibration=false;saveSettings()},false,Modifier.fillMaxWidth())
                 }
             }
-            Spacer(Modifier.height(10.dp))
-        }
-    }
-}
-@Composable
-private fun Dato(t: String, v: String, m: Modifier) {
-    Column(m.clip(RoundedCornerShape(15.dp)).background(Color.White.copy(.08f)).padding(13.dp)) {
-        Text(v, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text(t, color = Suave, fontSize = 12.sp)
-    }
-}
-@Composable
-private fun Vacio(t: String, d: String) {
-    Column(Modifier.fillMaxWidth().padding(35.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.Inbox, null, tint = Morado, modifier = Modifier.size(38.dp))
-        Text(t, color = Color.White, fontWeight = FontWeight.Bold)
-        Text(d, color = Suave, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun NotasUI(pad: PaddingValues, notas: List<Nota>, guardar: (List<Nota>) -> Unit) {
-    var dialogo by remember { mutableStateOf(false) }
-    var actual by remember { mutableStateOf<Nota?>(null) }
-    Column(Modifier.fillMaxSize().padding(pad)) {
-        Cabecera("Mis notas", "TU LIBRETA DIGITAL", PaddingValues(0.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(notas.size.toString() + " notas guardadas en este teléfono", color = Suave, modifier = Modifier.weight(1f), fontSize = 12.sp)
-            Button(onClick = { actual = null; dialogo = true }) { Icon(Icons.Default.Add, null); Text("Nueva") }
-        }
-        if (notas.isEmpty()) Vacio("Todavía no hay notas", "Pulsa Nueva para escribir tu primera idea.")
-        else LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(notas, key = { it.id }) { nota ->
-                Tarjeta(Modifier.fillMaxWidth().clickable { actual = nota; dialogo = true }) {
-                    Row(Modifier.padding(start = 15.dp, end = 5.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(nota.titulo.ifBlank { "Sin título" }, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text(nota.cuerpo, color = Suave, maxLines = 3, fontSize = 12.sp)
+            "game" -> {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Column { Text(mode.title,color=White,fontWeight=FontWeight.Bold,fontSize=18.sp);Text("ĐIỂM  $score     KỶ LỤC  $best",color=Muted,fontSize=12.sp) }
+                    Text("⏱ ${if(mode.id=="time") (60-seconds).coerceAtLeast(0) else seconds}s",color=Mint,fontWeight=FontWeight.Bold)
+                }
+                Spacer(Modifier.height(12.dp))
+                GlassCard {
+                    val snakeColor=when(theme){"Rừng xanh"->Color(0xFFA8DC69);"Hoàng hôn"->Color(0xFFFF9A72);"Đơn sắc"->Color(0xFFD7E0E8);else->Mint}
+                    val foodColor=when(theme){"Rừng xanh"->Color(0xFFFFBD59);"Hoàng hôn"->Color(0xFFFFE36B);else->Color(0xFFFF637E)}
+                    var dragX by remember { mutableFloatStateOf(0f) }; var dragY by remember { mutableFloatStateOf(0f) }
+                    Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF071522)).pointerInput(swipeControl) {
+                        detectDragGestures(onDragStart={dragX=0f;dragY=0f},onDragEnd={if(swipeControl && maxOf(abs(dragX),abs(dragY))>12f){if(abs(dragX)>abs(dragY))turn(Cell(if(dragX>0)1 else -1,0)) else turn(Cell(0,if(dragY>0)1 else -1))}}){change,amount->dragX+=amount.x;dragY+=amount.y;change.consume()}
+                    }) {
+                        val cell=size.width/boardSize
+                        if(showGrid) for(i in 0..boardSize) { drawLine(Color(0xFF183047),Offset(i*cell,0f),Offset(i*cell,size.height),1f);drawLine(Color(0xFF183047),Offset(0f,i*cell),Offset(size.width,i*cell),1f) }
+                        obstacles.forEach { drawRoundRect(Color(0xFF63758A),Offset(it.x*cell+2,it.y*cell+2),Size(cell-4,cell-4),androidx.compose.ui.geometry.CornerRadius(5f)) }
+                        drawCircle(foodColor,cell*.34f,Offset((food.x+.5f)*cell,(food.y+.5f)*cell))
+                        snake.forEachIndexed { index,c -> drawRoundRect(if(index==0) Color(0xFFDBFFF0) else snakeColor,Offset(c.x*cell+2,c.y*cell+2),Size(cell-4,cell-4),androidx.compose.ui.geometry.CornerRadius(cell*.22f)) }
+                    }
+                    if(!running) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(if(gameOver) "Ván chơi kết thúc · $score điểm" else "Sẵn sàng bắt đầu?",color=White,fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        ActionButton(if(gameOver) "Chơi lại" else "▶ Bắt đầu",{startGame()},true,Modifier.fillMaxWidth())
+                    } else {
+                        Spacer(Modifier.height(10.dp))
+                        ActionButton(if(paused) "▶ Tiếp tục" else "Ⅱ Tạm dừng",{paused=!paused},false,Modifier.fillMaxWidth())
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if(!swipeControl) {
+                    Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
+                        ActionButton("▲",{turn(Cell(0,-1))},false)
+                        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) { ActionButton("◀",{turn(Cell(-1,0))},false);ActionButton("▼",{turn(Cell(0,1))},false);ActionButton("▶",{turn(Cell(1,0))},false) }
+                    }
+                } else Text("Vuốt trên bàn chơi để đổi hướng · Không vuốt ngược chiều",color=Muted,fontSize=12.sp)
+                ActionButton("← Về màn hình chính",{running=false;page="home"},false,Modifier.fillMaxWidth())
+            }
+            else -> {
+                GlassCard {
+                    Text("SẴN SÀNG CHƯA?",color=Mint,fontWeight=FontWeight.Bold,fontSize=12.sp,letterSpacing=2.sp)
+                    Text("Nuốt mồi,\nné va chạm.",color=White,fontWeight=FontWeight.Black,fontSize=34.sp,lineHeight=39.sp)
+                    Text("Một trò rắn săn mồi nhỏ gọn với nhiều thử thách.",color=Muted,fontSize=14.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        StatBox("KỶ LỤC",best.toString(),Modifier.weight(1f))
+                        StatBox("TỔNG MỒI",totalFood.toString(),Modifier.weight(1f))
+                        StatBox("SỐ VÁN",games.toString(),Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text("CHỌN CHẾ ĐỘ",color=White,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                Spacer(Modifier.height(10.dp))
+                LazyVerticalGrid(columns=GridCells.Fixed(2),modifier=Modifier.fillMaxWidth().height(260.dp),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(9.dp),userScrollEnabled=false) {
+                    items(modes) { item ->
+                        val selected=mode.id==item.id
+                        androidx.compose.material3.Surface(onClick={mode=item;best=prefs.getInt("best_"+mode.id,0)},shape=RoundedCornerShape(18.dp),color=if(selected) Color(0xFF1B4A42) else Panel,border=androidx.compose.foundation.BorderStroke(1.dp,if(selected) Mint else Color(0x334B6078))) {
+                            Column(Modifier.padding(12.dp)) { Text(item.icon,fontSize=25.sp);Text(item.title,color=White,fontWeight=FontWeight.Bold,fontSize=14.sp);Text(item.subtitle,color=Muted,fontSize=10.sp,lineHeight=13.sp) }
                         }
-                        IconButton(onClick = { guardar(notas.filterNot { it.id == nota.id }) }) { Icon(Icons.Default.DeleteOutline, "Eliminar", tint = Color(0xFFFF8F9F)) }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                ActionButton("▶  CHƠI NGAY",{page="game";startGame()},true,Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                Text("Thiết kế cho Android · Hoạt động ngoại tuyến",color=Muted,fontSize=11.sp,modifier=Modifier.align(Alignment.CenterHorizontally))
             }
         }
-    }
-    if (dialogo) Dialog(onDismissRequest = { dialogo = false }) {
-        var titulo by remember(actual?.id) { mutableStateOf(actual?.titulo ?: "") }
-        var cuerpo by remember(actual?.id) { mutableStateOf(actual?.cuerpo ?: "") }
-        Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFF1B2440)) {
-            Column(Modifier.padding(20.dp)) {
-                Text(if (actual == null) "Nueva nota" else "Editar nota", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(titulo, { titulo = it }, label = { Text("Título") }, singleLine = true)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(cuerpo, { cuerpo = it }, label = { Text("Contenido") }, minLines = 4)
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { dialogo = false }) { Text("Cancelar") }
-                    Button(onClick = {
-                        if (titulo.isNotBlank() || cuerpo.isNotBlank()) {
-                            val nuevo = Nota(actual?.id ?: System.currentTimeMillis(), titulo.trim(), cuerpo.trim())
-                            guardar(if (actual == null) listOf(nuevo) + notas else notas.map { if (it.id == nuevo.id) nuevo else it })
-                        }
-                        dialogo = false
-                    }) { Text("Guardar") }
-                }
-            }
-        }
+        Spacer(Modifier.height(22.dp))
     }
 }
 
 @Composable
-private fun TareasUI(pad: PaddingValues, tareas: List<Tarea>, guardar: (List<Tarea>) -> Unit) {
-    var entrada by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(pad)) {
-        Cabecera("Mis tareas", "ORGANIZA TU DÍA", PaddingValues(0.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(entrada, { entrada = it }, modifier = Modifier.weight(1f), placeholder = { Text("Añadir una tarea…") }, singleLine = true)
-            IconButton(onClick = { if (entrada.isNotBlank()) { guardar(listOf(Tarea(System.currentTimeMillis(), entrada.trim(), false)) + tareas); entrada = "" } }, enabled = entrada.isNotBlank()) {
-                Icon(Icons.Default.AddCircle, "Añadir tarea", tint = Morado, modifier = Modifier.size(34.dp))
-            }
-        }
-        Text(tareas.count { it.hecha }.toString() + " de " + tareas.size + " completadas", color = Suave, modifier = Modifier.padding(20.dp), fontSize = 12.sp)
-        if (tareas.isEmpty()) Vacio("Todo despejado", "Añade una tarea arriba para empezar.")
-        else LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items(tareas, key = { it.id }) { tarea ->
-                Tarjeta(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(tarea.hecha, { v -> guardar(tareas.map { if (it.id == tarea.id) it.copy(hecha = v) else it }) })
-                        Text(tarea.texto, color = if (tarea.hecha) Suave else Color.White, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { guardar(tareas.filterNot { it.id == tarea.id }) }) { Icon(Icons.Default.DeleteOutline, "Eliminar", tint = Suave) }
-                    }
-                }
-            }
-        }
+private fun StatBox(label:String,value:String,modifier:Modifier=Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFF0A1929)).padding(11.dp)) {
+        Text(label,color=Muted,fontSize=9.sp,fontWeight=FontWeight.Bold)
+        Text(value,color=White,fontSize=20.sp,fontWeight=FontWeight.Black)
     }
 }
 
-@Composable
-private fun ColoresUI(pad: PaddingValues, colores: List<Int>, cambiar: (List<Int>) -> Unit) {
-    val context = LocalContext.current
-    var mensaje by remember { mutableStateOf("Toca un código HEX para copiarlo.") }
-    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("ESTUDIO DE COLOR", color = Suave, fontSize = 10.sp, letterSpacing = 1.5.sp)
-        Text("Paleta de colores", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
-        Tarjeta(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(15.dp)) {
-                Row(Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(16.dp))) {
-                    colores.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(Color(it))) }
-                }
-                Spacer(Modifier.height(12.dp))
-                colores.forEach { color ->
-                    val hex = String.format("#%06X", 0xFFFFFF and color)
-                    Row(Modifier.fillMaxWidth().clickable {
-                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Color", hex))
-                        mensaje = hex + " copiado al portapapeles."
-                    }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(color)))
-                        Spacer(Modifier.width(12.dp)); Text(hex, color = Color.White, modifier = Modifier.weight(1f))
-                        Icon(Icons.Default.ContentCopy, null, tint = Suave, modifier = Modifier.size(17.dp))
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = { cambiar(List(4) { Random.nextInt(0xFF000000.toInt(), 0xFFFFFFFF.toInt()) }) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Shuffle, null); Spacer(Modifier.width(8.dp)); Text("Generar nueva paleta")
-        }
-        Text(mensaje, color = Color(0xFF73DCE8), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-    }
-}
-
-@Composable
-private fun FondosUI(pad: PaddingValues, colores: List<Int>, cambiar: (List<Int>) -> Unit) {
-    val context = LocalContext.current
-    var estado by remember { mutableStateOf("Crea un degradado y guárdalo en tu galería.") }
-    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("PERSONALIZA TU TELÉFONO", color = Suave, fontSize = 10.sp, letterSpacing = 1.5.sp)
-        Text("Creador de fondos", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
-        Box(Modifier.fillMaxWidth().height(370.dp).clip(RoundedCornerShape(27.dp)).background(Brush.linearGradient(colores.map { Color(it) })), Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("LUMA", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 7.sp)
-                Text("TU ESTILO, TU ESPACIO", color = Color.White, fontSize = 10.sp, letterSpacing = 2.sp)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = { cambiar(List(4) { Random.nextInt(0xFF000000.toInt(), 0xFFFFFFFF.toInt()) }) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Shuffle, null); Spacer(Modifier.width(8.dp)); Text("Cambiar degradado")
-        }
-        Button(onClick = {
-            try {
-                val bitmap = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
-                val canvas = android.graphics.Canvas(bitmap)
-                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                paint.shader = android.graphics.LinearGradient(0f, 0f, 1080f, 2400f, colores.toIntArray(), null, android.graphics.Shader.TileMode.CLAMP)
-                canvas.drawRect(0f, 0f, 1080f, 2400f, paint)
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "Luma_Fondo_" + System.currentTimeMillis() + ".png")
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LumaStudio")
-                }
-                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    context.contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    estado = "¡Guardado! Busca Pictures/LumaStudio en tu galería."
-                } else estado = "No se pudo guardar. Inténtalo de nuevo."
-                bitmap.recycle()
-            } catch (e: Exception) { estado = "Error al guardar: " + (e.localizedMessage ?: "desconocido") }
-        }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.SaveAlt, null); Spacer(Modifier.width(8.dp)); Text("Guardar en la galería")
-        }
-        Text(estado, color = Color(0xFF73DCE8), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    }
-}
+private fun Modifier.heightHack(): Modifier = this.height(48.dp)
