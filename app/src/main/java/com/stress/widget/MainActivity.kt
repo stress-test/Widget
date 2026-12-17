@@ -1,11 +1,15 @@
 package com.stress.widget
 
+import android.content.ContentValues
+import android.graphics.*
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -15,13 +19,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.random.Random
 
-private val Night = Color(0xFF0A0F20)
-private val Soft = Color(0xFFAAB4CE)
-private val Purple = Color(0xFF9C8BFF)
-private val Aqua = Color(0xFF71DCE7)
+private val Fondo = Color(0xFF090E1D)
+private val Suave = Color(0xFFAAB5CF)
+private val Morado = Color(0xFF9D8CFF)
+private const val PREFS = "luma_datos"
+data class Nota(val id: Long, val titulo: String, val cuerpo: String)
+data class Tarea(val id: Long, val texto: String, val hecha: Boolean)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,28 +41,47 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun leerNotas(c: android.content.Context): List<Nota> {
+    val a = JSONArray(c.getSharedPreferences(PREFS, 0).getString("notas", "[]"))
+    return (0 until a.length()).map { a.getJSONObject(it).let { o -> Nota(o.getLong("id"), o.getString("titulo"), o.getString("cuerpo")) } }
+}
+private fun guardarNotas(c: android.content.Context, ns: List<Nota>) {
+    val a = JSONArray()
+    ns.forEach { a.put(JSONObject().put("id", it.id).put("titulo", it.titulo).put("cuerpo", it.cuerpo)) }
+    c.getSharedPreferences(PREFS, 0).edit().putString("notas", a.toString()).apply()
+}
+private fun leerTareas(c: android.content.Context): List<Tarea> {
+    val a = JSONArray(c.getSharedPreferences(PREFS, 0).getString("tareas", "[]"))
+    return (0 until a.length()).map { a.getJSONObject(it).let { o -> Tarea(o.getLong("id"), o.getString("texto"), o.getBoolean("hecha")) } }
+}
+private fun guardarTareas(c: android.content.Context, ts: List<Tarea>) {
+    val a = JSONArray()
+    ts.forEach { a.put(JSONObject().put("id", it.id).put("texto", it.texto).put("hecha", it.hecha)) }
+    c.getSharedPreferences(PREFS, 0).edit().putString("tareas", a.toString()).apply()
+}
+
 @Composable
 private fun LumaApp() {
-    var page by remember { mutableIntStateOf(0) }
-    MaterialTheme(colorScheme = darkColorScheme(primary = Purple, background = Night, surface = Color(0xFF171E33))) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF182044), Night, Color(0xFF201633))))) {
-            Box(Modifier.align(Alignment.TopEnd).offset(90.dp, (-80).dp).size(260.dp).blur(90.dp).background(Purple.copy(.22f), CircleShape))
-            Box(Modifier.align(Alignment.BottomStart).offset((-90).dp, 90.dp).size(260.dp).blur(90.dp).background(Aqua.copy(.16f), CircleShape))
-            Scaffold(containerColor = Color.Transparent, bottomBar = {
-                NavigationBar(containerColor = Color(0xDD11182B)) {
-                    val labels = listOf("Home", "Studio", "Explore", "Profile")
-                    val icons = listOf(Icons.Default.Home, Icons.Default.AutoAwesome, Icons.Default.Explore, Icons.Default.Person)
-                    labels.forEachIndexed { index, label ->
-                        NavigationBarItem(selected = page == index, onClick = { page = index },
-                            icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label) })
-                    }
-                }
-            }) { pad ->
-                when (page) {
-                    0 -> HomePage(pad) { page = 1 }
-                    1 -> StudioPage(pad)
-                    2 -> ExplorePage(pad)
-                    else -> ProfilePage(pad)
+    val c = LocalContext.current
+    var pagina by remember { mutableIntStateOf(0) }
+    var notas by remember { mutableStateOf(leerNotas(c)) }
+    var tareas by remember { mutableStateOf(leerTareas(c)) }
+    var colores by remember { mutableStateOf(listOf(0xFF9D8CFF.toInt(), 0xFF73DCE8.toInt(), 0xFFFF91B5.toInt(), 0xFFFFBE79.toInt())) }
+    MaterialTheme(colorScheme = darkColorScheme(primary = Morado, background = Fondo, surface = Color(0xFF182039))) {
+        Scaffold(containerColor = Color.Transparent, bottomBar = {
+            NavigationBar(containerColor = Color(0xF012192D)) {
+                val labels = listOf("Inicio", "Notas", "Tareas", "Colores", "Fondos")
+                val icons = listOf(Icons.Default.Home, Icons.Default.EditNote, Icons.Default.CheckCircle, Icons.Default.Palette, Icons.Default.Wallpaper)
+                labels.forEachIndexed { i, s -> NavigationBarItem(selected = pagina == i, onClick = { pagina = i }, icon = { Icon(icons[i], null) }, label = { Text(s, fontSize = 10.sp) }) }
+            }
+        }) { pad ->
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1A2141), Fondo, Color(0xFF21172F))))) {
+                when (pagina) {
+                    0 -> Inicio(pad, notas.size, tareas.count { !it.hecha }) { pagina = it }
+                    1 -> NotasUI(pad, notas) { notas = it; guardarNotas(c, it) }
+                    2 -> TareasUI(pad, tareas) { tareas = it; guardarTareas(c, it) }
+                    3 -> ColoresUI(pad, colores) { colores = it }
+                    else -> FondosUI(pad, colores) { colores = it }
                 }
             }
         }
@@ -59,138 +89,139 @@ private fun LumaApp() {
 }
 
 @Composable
-private fun Glass(modifier: Modifier = Modifier, highlighted: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    val colors = if (highlighted) listOf(Color(0x886C65B8), Color(0x55304C68)) else listOf(Color.White.copy(.12f), Color.White.copy(.045f))
-    Column(modifier.clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(colors))
-        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.28f), Color.White.copy(.05f))), RoundedCornerShape(24.dp)), content = content)
+private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color.White.copy(.12f), Color.White.copy(.045f))))
+        .border(1.dp, Color.White.copy(.15f), RoundedCornerShape(22.dp)), content = contenido)
 }
-
 @Composable
-private fun Heading(kicker: String, title: String) {
-    Text(kicker.uppercase(), color = Soft, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold)
-    Text(title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+private fun Cabecera(titulo: String, detalle: String, pad: PaddingValues) {
+    Column(Modifier.fillMaxWidth().padding(pad).padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Text(detalle.uppercase(), color = Suave, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Text(titulo, color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+    }
 }
-
 @Composable
-private fun HomePage(pad: PaddingValues, openStudio: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(21.dp)) {
-        Heading("Your creative space", "Make it beautiful.")
-        Spacer(Modifier.height(20.dp))
-        Glass(Modifier.fillMaxWidth(), true) {
+private fun Inicio(pad: PaddingValues, n: Int, pendientes: Int, ir: (Int) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text("TU ESPACIO CREATIVO", color = Suave, fontSize = 10.sp, letterSpacing = 1.6.sp)
+        Text("¿Qué creamos hoy?", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Tarjeta(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
-                Text("✦  LUMA STUDIO", color = Color.White.copy(.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(22.dp))
-                Text("A little space for\nbig ideas.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text("Create, customize and make your phone feel like yours.", color = Color.White.copy(.75f), fontSize = 13.sp)
+                Text("✦ LUMA STUDIO", color = Color(0xFF73DCE8), fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("Tus ideas, organizadas y con estilo.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Herramientas sencillas que funcionan sin conexión.", color = Suave, fontSize = 13.sp)
                 Spacer(Modifier.height(18.dp))
-                Button(onClick = openStudio, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Night)) {
-                    Text("Open creative studio"); Spacer(Modifier.width(8.dp)); Icon(Icons.Default.ArrowForward, null)
-                }
-            }
-        }
-        Spacer(Modifier.height(25.dp))
-        Text("Your toolkit", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        val tools = listOf(
-            Triple("Widget maker", "Design your home screen", Icons.Default.Widgets),
-            Triple("Wallpaper lab", "Find a fresh look", Icons.Default.Wallpaper),
-            Triple("Color palette", "Capture a mood", Icons.Default.Palette),
-            Triple("Quick notes", "Save little ideas", Icons.Default.EditNote)
-        )
-        tools.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { item ->
-                    Glass(Modifier.weight(1f)) {
-                        Column(Modifier.padding(15.dp)) {
-                            Icon(item.third, null, tint = Purple, modifier = Modifier.size(27.dp))
-                            Spacer(Modifier.height(13.dp))
-                            Text(item.first, color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text(item.second, color = Soft, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun StudioPage(pad: PaddingValues) {
-    var selected by remember { mutableIntStateOf(0) }
-    val accents = listOf(Purple, Aqua, Color(0xFFFF94B8), Color(0xFFFFBD78), Color(0xFF8DD9A5))
-    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(21.dp)) {
-        Heading("Customize your look", "Studio")
-        Spacer(Modifier.height(20.dp))
-        Glass(Modifier.fillMaxWidth(), true) {
-            Column(Modifier.padding(17.dp)) {
-                Text("LIVE PREVIEW", color = Soft, fontSize = 10.sp, letterSpacing = 1.4.sp)
-                Spacer(Modifier.height(15.dp))
-                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(listOf(accents[selected], Color(0xFF273454), Night))), Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(35.dp))
-                        Text("Good things take time.", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("YOUR SPACE • YOUR STYLE", color = Color.White.copy(.75f), fontSize = 9.sp)
-                    }
-                }
-                Spacer(Modifier.height(17.dp))
-                Text("Choose an accent", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                    accents.forEachIndexed { i, color ->
-                        Box(Modifier.size(35.dp).clip(CircleShape).background(color)
-                            .border(if (selected == i) 3.dp else 0.dp, Color.White, CircleShape)
-                            .clickable { selected = i })
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Dato("Notas", n.toString(), Modifier.weight(1f))
+                    Dato("Pendientes", pendientes.toString(), Modifier.weight(1f))
                 }
             }
         }
         Spacer(Modifier.height(20.dp))
-        listOf("Gradient composer" to Icons.Default.Gradient, "Typography pairing" to Icons.Default.TextFields,
-            "Widget layouts" to Icons.Default.DashboardCustomize, "Icon collection" to Icons.Default.Apps).forEach { item ->
-            Glass(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(item.second, null, tint = Purple); Spacer(Modifier.width(13.dp))
-                    Text(item.first, color = Color.White, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ChevronRight, null, tint = Soft)
+        Text("HERRAMIENTAS", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        listOf("Notas" to "Escribe, edita y guarda ideas", "Tareas" to "Marca y organiza pendientes", "Colores" to "Genera paletas y copia códigos HEX", "Fondos" to "Crea y guarda fondos en Galería").forEachIndexed { i, item ->
+            Tarjeta(Modifier.fillMaxWidth().clickable { ir(i + 1) }) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(listOf(Icons.Default.EditNote, Icons.Default.CheckCircle, Icons.Default.Palette, Icons.Default.Wallpaper)[i], null, tint = Morado)
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) { Text(item.first, color = Color.White, fontWeight = FontWeight.SemiBold); Text(item.second, color = Suave, fontSize = 12.sp) }
+                    Icon(Icons.Default.ChevronRight, null, tint = Suave)
                 }
             }
             Spacer(Modifier.height(10.dp))
         }
     }
 }
+@Composable
+private fun Dato(t: String, v: String, m: Modifier) {
+    Column(m.clip(RoundedCornerShape(15.dp)).background(Color.White.copy(.08f)).padding(13.dp)) {
+        Text(v, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(t, color = Suave, fontSize = 12.sp)
+    }
+}
+@Composable
+private fun Vacio(t: String, d: String) {
+    Column(Modifier.fillMaxWidth().padding(35.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.Inbox, null, tint = Morado, modifier = Modifier.size(38.dp))
+        Text(t, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(d, color = Suave, fontSize = 12.sp)
+    }
+}
 
 @Composable
-private fun ExplorePage(pad: PaddingValues) {
-    var search by remember { mutableStateOf("") }
-    val collections = listOf("Dreamy gradients", "Minimal widgets", "Neon nights", "Soft pastel", "Monochrome", "Glass icons")
-    Column(Modifier.fillMaxSize().padding(pad).padding(21.dp)) {
-        Heading("Find your inspiration", "Explore")
-        Spacer(Modifier.height(15.dp))
-        OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search collections…", color = Soft) }, leadingIcon = { Icon(Icons.Default.Search, null) },
-            shape = RoundedCornerShape(17.dp), singleLine = true)
-        Spacer(Modifier.height(14.dp))
-        LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(collections.filter { it.contains(search, true) }) { title ->
-                val tint = when (title) {
-                    "Dreamy gradients" -> Purple
-                    "Minimal widgets" -> Aqua
-                    "Neon nights" -> Color(0xFFFF83C5)
-                    "Soft pastel" -> Color(0xFFFFBE79)
-                    "Monochrome" -> Color.LightGray
-                    else -> Color(0xFF91D8A8)
+private fun NotasUI(pad: PaddingValues, notas: List<Nota>, guardar: (List<Nota>) -> Unit) {
+    var dialogo by remember { mutableStateOf(false) }
+    var actual by remember { mutableStateOf<Nota?>(null) }
+    Column(Modifier.fillMaxSize().padding(pad)) {
+        Cabecera("Mis notas", "TU LIBRETA DIGITAL", PaddingValues(0.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(notas.size.toString() + " notas guardadas en este teléfono", color = Suave, modifier = Modifier.weight(1f), fontSize = 12.sp)
+            Button(onClick = { actual = null; dialogo = true }) { Icon(Icons.Default.Add, null); Text("Nueva") }
+        }
+        if (notas.isEmpty()) Vacio("Todavía no hay notas", "Pulsa Nueva para escribir tu primera idea.")
+        else LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(notas, key = { it.id }) { nota ->
+                Tarjeta(Modifier.fillMaxWidth().clickable { actual = nota; dialogo = true }) {
+                    Row(Modifier.padding(start = 15.dp, end = 5.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(nota.titulo.ifBlank { "Sin título" }, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(nota.cuerpo, color = Suave, maxLines = 3, fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { guardar(notas.filterNot { it.id == nota.id }) }) { Icon(Icons.Default.DeleteOutline, "Eliminar", tint = Color(0xFFFF8F9F)) }
+                    }
                 }
-                Glass(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Box(Modifier.fillMaxWidth().height(105.dp).clip(RoundedCornerShape(15.dp))
-                            .background(Brush.linearGradient(listOf(tint, Color(0xFF202B49), Night))))
-                        Spacer(Modifier.height(10.dp))
-                        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text("Curated collection", color = Soft, fontSize = 10.sp)
+            }
+        }
+    }
+    if (dialogo) Dialog(onDismissRequest = { dialogo = false }) {
+        var titulo by remember(actual?.id) { mutableStateOf(actual?.titulo ?: "") }
+        var cuerpo by remember(actual?.id) { mutableStateOf(actual?.cuerpo ?: "") }
+        Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFF1B2440)) {
+            Column(Modifier.padding(20.dp)) {
+                Text(if (actual == null) "Nueva nota" else "Editar nota", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(titulo, { titulo = it }, label = { Text("Título") }, singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(cuerpo, { cuerpo = it }, label = { Text("Contenido") }, minLines = 4)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { dialogo = false }) { Text("Cancelar") }
+                    Button(onClick = {
+                        if (titulo.isNotBlank() || cuerpo.isNotBlank()) {
+                            val nuevo = Nota(actual?.id ?: System.currentTimeMillis(), titulo.trim(), cuerpo.trim())
+                            guardar(if (actual == null) listOf(nuevo) + notas else notas.map { if (it.id == nuevo.id) nuevo else it })
+                        }
+                        dialogo = false
+                    }) { Text("Guardar") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TareasUI(pad: PaddingValues, tareas: List<Tarea>, guardar: (List<Tarea>) -> Unit) {
+    var entrada by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(pad)) {
+        Cabecera("Mis tareas", "ORGANIZA TU DÍA", PaddingValues(0.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(entrada, { entrada = it }, modifier = Modifier.weight(1f), placeholder = { Text("Añadir una tarea…") }, singleLine = true)
+            IconButton(onClick = { if (entrada.isNotBlank()) { guardar(listOf(Tarea(System.currentTimeMillis(), entrada.trim(), false)) + tareas); entrada = "" } }, enabled = entrada.isNotBlank()) {
+                Icon(Icons.Default.AddCircle, "Añadir tarea", tint = Morado, modifier = Modifier.size(34.dp))
+            }
+        }
+        Text(tareas.count { it.hecha }.toString() + " de " + tareas.size + " completadas", color = Suave, modifier = Modifier.padding(20.dp), fontSize = 12.sp)
+        if (tareas.isEmpty()) Vacio("Todo despejado", "Añade una tarea arriba para empezar.")
+        else LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(tareas, key = { it.id }) { tarea ->
+                Tarjeta(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(tarea.hecha, { v -> guardar(tareas.map { if (it.id == tarea.id) it.copy(hecha = v) else it }) })
+                        Text(tarea.texto, color = if (tarea.hecha) Suave else Color.White, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { guardar(tareas.filterNot { it.id == tarea.id }) }) { Icon(Icons.Default.DeleteOutline, "Eliminar", tint = Suave) }
                     }
                 }
             }
@@ -199,32 +230,81 @@ private fun ExplorePage(pad: PaddingValues) {
 }
 
 @Composable
-private fun ProfilePage(pad: PaddingValues) {
-    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(21.dp)) {
-        Heading("Your account", "Profile")
-        Spacer(Modifier.height(20.dp))
-        Glass(Modifier.fillMaxWidth(), true) {
-            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(72.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Purple, Aqua))), Alignment.Center) {
-                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(36.dp))
+private fun ColoresUI(pad: PaddingValues, colores: List<Int>, cambiar: (List<Int>) -> Unit) {
+    val context = LocalContext.current
+    var mensaje by remember { mutableStateOf("Toca un código HEX para copiarlo.") }
+    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text("ESTUDIO DE COLOR", color = Suave, fontSize = 10.sp, letterSpacing = 1.5.sp)
+        Text("Paleta de colores", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Tarjeta(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp)) {
+                Row(Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(16.dp))) {
+                    colores.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(Color(it))) }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("Creative explorer", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("Your personal design space", color = Soft, fontSize = 12.sp)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        listOf("Appearance" to Icons.Default.DarkMode, "Notifications" to Icons.Default.Notifications,
-            "Privacy & security" to Icons.Default.Security, "About Luma Studio" to Icons.Default.Info).forEach { item ->
-            Glass(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(item.second, null, tint = Purple); Spacer(Modifier.width(13.dp))
-                    Text(item.first, color = Color.White, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ChevronRight, null, tint = Soft)
+                colores.forEach { color ->
+                    val hex = String.format("#%06X", 0xFFFFFF and color)
+                    Row(Modifier.fillMaxWidth().clickable {
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Color", hex))
+                        mensaje = hex + " copiado al portapapeles."
+                    }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(color)))
+                        Spacer(Modifier.width(12.dp)); Text(hex, color = Color.White, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.ContentCopy, null, tint = Suave, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
-            Spacer(Modifier.height(9.dp))
         }
-        Text("Luma Studio • Version 1.0.0", color = Soft, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { cambiar(List(4) { Random.nextInt(0xFF000000.toInt(), 0xFFFFFFFF.toInt()) }) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Shuffle, null); Spacer(Modifier.width(8.dp)); Text("Generar nueva paleta")
+        }
+        Text(mensaje, color = Color(0xFF73DCE8), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun FondosUI(pad: PaddingValues, colores: List<Int>, cambiar: (List<Int>) -> Unit) {
+    val context = LocalContext.current
+    var estado by remember { mutableStateOf("Crea un degradado y guárdalo en tu galería.") }
+    Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text("PERSONALIZA TU TELÉFONO", color = Suave, fontSize = 10.sp, letterSpacing = 1.5.sp)
+        Text("Creador de fondos", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Box(Modifier.fillMaxWidth().height(370.dp).clip(RoundedCornerShape(27.dp)).background(Brush.linearGradient(colores.map { Color(it) })), Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("LUMA", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = 7.sp)
+                Text("TU ESTILO, TU ESPACIO", color = Color.White, fontSize = 10.sp, letterSpacing = 2.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = { cambiar(List(4) { Random.nextInt(0xFF000000.toInt(), 0xFFFFFFFF.toInt()) }) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Shuffle, null); Spacer(Modifier.width(8.dp)); Text("Cambiar degradado")
+        }
+        Button(onClick = {
+            try {
+                val bitmap = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                paint.shader = LinearGradient(0f, 0f, 1080f, 2400f, colores.toIntArray(), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, 1080f, 2400f, paint)
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "Luma_Fondo_" + System.currentTimeMillis() + ".png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LumaStudio")
+                }
+                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    estado = "¡Guardado! Busca Pictures/LumaStudio en tu galería."
+                } else estado = "No se pudo guardar. Inténtalo de nuevo."
+                bitmap.recycle()
+            } catch (e: Exception) { estado = "Error al guardar: " + (e.localizedMessage ?: "desconocido") }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.SaveAlt, null); Spacer(Modifier.width(8.dp)); Text("Guardar en la galería")
+        }
+        Text(estado, color = Color(0xFF73DCE8), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
