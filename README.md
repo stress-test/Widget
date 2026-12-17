@@ -1,21 +1,17 @@
-# Luma Studio — ứng dụng Android tiếng Việt
+# Snake Rush 🐍 — Android APK
 
-Luma Studio là ứng dụng tiện ích cá nhân với giao diện kính mờ (Liquid Glass), viết bằng Kotlin và Jetpack Compose.
+Ứng dụng rắn săn mồi native Android viết bằng Kotlin và Jetpack Compose. Giao diện tiếng Việt, chạy ngoại tuyến.
 
-## Chức năng đang có
-- **Ghi chú:** tạo, sửa, xóa ghi chú; dữ liệu lưu trên điện thoại và vẫn còn sau khi đóng ứng dụng.
-- **Danh sách công việc:** thêm việc, đánh dấu hoàn thành, xóa việc; dữ liệu được lưu cục bộ.
-- **Bảng màu:** tạo bảng màu ngẫu nhiên và chạm mã HEX để sao chép.
-- **Tạo hình nền:** tạo ảnh nền chuyển sắc độ phân giải 1080 × 2400 và lưu vào thư viện ảnh trong Pictures/LumaStudio.
-- Giao diện và hướng dẫn hoàn toàn bằng tiếng Việt, không cần đăng nhập hay kết nối mạng để dùng các chức năng trên.
+## Tính năng
+- 6 chế độ: Cổ điển, Thư giãn, Chạy đua 60 giây, Mê cung, Xuyên tường, Sinh tồn.
+- Cài đặt: độ khó, đồ họa, chủ đề màu, kích thước bàn, điều khiển vuốt/D-pad, lưới, hiệu ứng, âm thanh và rung.
+- Lưu kỷ lục, tổng mồi, số ván và cài đặt trên thiết bị.
+- Android 10 trở lên (API 29+).
 
-## Build APK
-Mỗi lần đẩy code lên nhánh `main`, GitHub Actions sẽ chạy `gradle assembleDebug` và tải APK lên mục Artifacts của lần chạy.
+## Tải APK
+Mỗi lần cập nhật nhánh `main`, GitHub Actions tự chạy `gradle assembleDebug` và tạo artifact `SnakeRush-debug-apk`.
 
-Mở tab **Actions** → chọn lần chạy mới nhất → tải artifact **LumaStudio-debug-apk** → giải nén để lấy `app-debug.apk`.
+Vào tab **Actions** → chọn workflow **Build Android APK** → mở lần chạy mới nhất → tải artifact **SnakeRush-debug-apk** → giải nén lấy `app-debug.apk` để cài đặt.
 
-## Kỹ thuật
-- Kotlin, Jetpack Compose, Material 3
-- Android 10 trở lên (API 29+)
-- Dữ liệu ghi chú và công việc lưu bằng SharedPreferences trên thiết bị
-- Hình nền lưu bằng MediaStore
+## Chạy local
+Mở project bằng Android Studio và chạy task `:app:assembleDebug`.
