@@ -1,7 +1,7 @@
 package com.stress.widget
 
 import android.content.ContentValues
-import android.graphics.*
+import android.graphics.Bitmap\nimport android.graphics.Canvas as AndroidCanvas\nimport android.graphics.Paint as AndroidPaint\nimport android.graphics.LinearGradient as AndroidLinearGradient\nimport android.graphics.Shader as AndroidShader
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -286,9 +286,9 @@ private fun FondosUI(pad: PaddingValues, colores: List<Int>, cambiar: (List<Int>
         Button(onClick = {
             try {
                 val bitmap = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bitmap)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-                paint.shader = LinearGradient(0f, 0f, 1080f, 2400f, colores.toIntArray(), null, Shader.TileMode.CLAMP)
+                val canvas = AndroidCanvas(bitmap)
+                val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+                paint.shader = AndroidLinearGradient(0f, 0f, 1080f, 2400f, colores.toIntArray(), null, AndroidShader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, 1080f, 2400f, paint)
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, "Luma_Fondo_" + System.currentTimeMillis() + ".png")
