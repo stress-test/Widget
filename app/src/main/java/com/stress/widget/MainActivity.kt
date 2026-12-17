@@ -1,7 +1,7 @@
 package com.stress.widget
 
 import android.content.ContentValues
-import android.graphics.Bitmap\nimport android.graphics.Canvas as AndroidCanvas\nimport android.graphics.Paint as AndroidPaint\nimport android.graphics.LinearGradient as AndroidLinearGradient\nimport android.graphics.Shader as AndroidShader
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
