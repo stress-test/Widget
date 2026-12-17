@@ -127,16 +127,15 @@ private fun SnakeRushApp() {
         while(running && !paused) {
             val base=when(difficulty) { "Chậm"->190L; "Nhanh"->95L; "Rất nhanh"->62L; else->135L }
             val wait=if(mode.id=="survival") (base-score*3L).coerceAtLeast(42L) else base
-            delay(wait); seconds++
-            if(mode.id=="time" && seconds>=60) { running=false; gameOver=true } else moveTick()
+            delay(wait); moveTick()
         }
     }
 
-    @Composable fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
+    LaunchedEffect(running,paused,mode.id) {\n        while(running && !paused) { delay(1000); seconds++; if(mode.id==\"time\" && seconds>=60) { running=false; gameOver=true } }\n    }\n\n    @Composable fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xDD1B3048),Color(0xCC101C2E)))).border(1.dp,Color(0x553C5976),RoundedCornerShape(24.dp)).padding(16.dp),content=content)
     }
     @Composable fun ActionButton(text:String,onClick:()->Unit,primary:Boolean=true,modifier:Modifier=Modifier) {
-        androidx.compose.material3.Button(onClick=onClick,modifier=modifier,heightHack(),colors=ButtonDefaults.buttonColors(containerColor=if(primary) Mint else Color(0xFF25384F),contentColor=if(primary) Color(0xFF06251A) else White),shape=RoundedCornerShape(15.dp)) { Text(text,fontWeight=FontWeight.Bold) }
+        androidx.compose.material3.Button(onClick=onClick,modifier=modifier.height(48.dp),colors=ButtonDefaults.buttonColors(containerColor=if(primary) Mint else Color(0xFF25384F),contentColor=if(primary) Color(0xFF06251A) else White),shape=RoundedCornerShape(15.dp)) { Text(text,fontWeight=FontWeight.Bold) }
     }
     @Composable fun SettingChoice(label:String, value:String, options:List<String>, onChange:(String)->Unit) {
         var expanded by remember { mutableStateOf(false) }
